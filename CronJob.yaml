@@ -1,0 +1,23 @@
+# Runs the same calculation every weekday at 07:00 (cluster time).
+# Try it without waiting:
+#   kubectl create job commute-manual --from=cronjob/commute-cron
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: commute-cron
+spec:
+  schedule: "0 7 * * 1-5"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: commute
+              image: commute:1.0
+              imagePullPolicy: IfNotPresent
+              args: ["6", "40", "3.20", "49", "0.05", "6", "8"]

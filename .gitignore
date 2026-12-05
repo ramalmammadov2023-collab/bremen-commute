@@ -1,0 +1,13 @@
+# build output
+commute
+*.o
+test-results.txt
+
+# python
+__pycache__/
+*.pyc
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

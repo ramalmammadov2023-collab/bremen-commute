@@ -1,0 +1,19 @@
+# One-off batch run: "what does a 6 km trip cost me this month?"
+# Arguments (same order as the C program):
+#   distance_km trips_per_month single_ticket_eur monthly_pass_eur
+#   bike_cost_per_km tram_wait_min value_of_time_eur_per_hour
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: commute-job
+spec:
+  backoffLimit: 0            # do not retry: a wrong input will never fix itself
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: commute
+          image: commute:1.0
+          imagePullPolicy: IfNotPresent   # use the image we loaded into the cluster
+          args: ["6", "40", "3.20", "49", "0.05", "6", "8"]

@@ -1,0 +1,26 @@
+name: CI Website
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  website-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t commute:1.0 .
+      - name: Start the website
+        run: |
+          nohup python3 server.py > server.log 2>&1 &
+          for i in $(seq 1 20); do
+            curl -sf http://localhost:8000/health && break
+            sleep 1
+          done
+      - name: Run website tests
+        run: sh test-web.sh
+      - name: Show server log if something failed
+        if: failure()
+        run: cat server.log

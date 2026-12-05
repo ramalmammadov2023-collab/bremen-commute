@@ -1,0 +1,17 @@
+# On purpose a broken Job: the distance is text, so the C program exits with 1
+# and Kubernetes marks the Job as Failed. Used to show how failures look.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: commute-bad-job
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: commute
+          image: commute:1.0
+          imagePullPolicy: IfNotPresent
+          args: ["abc", "40", "3.20", "49", "0.05", "6", "8"]

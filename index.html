@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bremen Commute Comparer</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5d6679;
+    --line: #dfe3ea; --accent: #c8102e; --good: #1b7f4b; --bad: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d; --card: #1e232c; --text: #eef0f4; --muted: #a1a9b8;
+      --line: #313846; --accent: #ff5a73; --good: #55d68d; --bad: #ff8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text);
+         font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.5; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  .sub { margin: 0 0 20px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          padding: 20px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
+  input { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px;
+          background: var(--bg); color: var(--text); font-size: 1rem; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hint { font-size: .75rem; color: var(--muted); margin-top: 2px; }
+  button { margin-top: 18px; padding: 10px 22px; border: 0; border-radius: 8px;
+           background: var(--accent); color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { padding: 8px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-size: .8rem; color: var(--muted); font-weight: 600; }
+  tr.best td { font-weight: 700; color: var(--good); }
+  tr.off td { color: var(--muted); text-decoration: line-through; }
+  .verdict { margin: 0 0 6px; font-size: 1.1rem; }
+  .error { border-color: var(--bad); color: var(--bad); }
+  .table-wrap { overflow-x: auto; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bremen Commute Comparer</h1>
+  <p class="sub">Walk, bike or tram? Enter your regular trip and see what is cheapest, fastest and best once your time has a price.</p>
+
+  <form id="commute-form" class="card">
+    <div class="grid">
+      <div><label for="distance">Distance (km, one way)</label>
+        <input id="distance" name="distance" type="number" step="any" value="6"></div>
+      <div><label for="trips">Trips per month</label>
+        <input id="trips" name="trips" type="number" step="any" value="40">
+        <div class="hint">One way counts as 1 trip</div></div>
+      <div><label for="single">Single ticket (EUR)</label>
+        <input id="single" name="single" type="number" step="any" value="3.20"></div>
+      <div><label for="pass">Monthly pass (EUR)</label>
+        <input id="pass" name="pass" type="number" step="any" value="49">
+        <div class="hint">Use 0 if you have a Semesterticket</div></div>
+      <div><label for="bikecost">Bike cost (EUR per km)</label>
+        <input id="bikecost" name="bikecost" type="number" step="any" value="0.05">
+        <div class="hint">Repairs, lights, wear</div></div>
+      <div><label for="wait">Average tram wait (min)</label>
+        <input id="wait" name="wait" type="number" step="any" value="6"></div>
+      <div><label for="vot">Your time is worth (EUR per hour)</label>
+        <input id="vot" name="vot" type="number" step="any" value="8"></div>
+    </div>
+    <button id="go" type="submit">Compare</button>
+  </form>
+
+  <div id="error" class="card error" hidden></div>
+
+  <section id="result" class="card" hidden>
+    <p id="v-best" class="verdict"></p>
+    <p id="v-pass" class="hint"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Mode</th><th>Min / trip</th><th>Hours / month</th><th>Cost / month</th><th>Score</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="hint">Score = monthly cost + monthly hours x value of your time. Lower is better. Crossed-out rows are not realistic (walking over 6 km).</p>
+  </section>
+</main>
+
+<script>
+  var NAMES = { walk: "Walk", bike: "Bike", tram: "Tram / bus" };
+  var form = document.getElementById("commute-form");
+  var errorBox = document.getElementById("error");
+  var resultBox = document.getElementById("result");
+
+  function showError(message) {
+    resultBox.hidden = true;
+    errorBox.textContent = "Please check your input: " + message;
+    errorBox.hidden = false;
+  }
+
+  function cell(row, text) {
+    var td = document.createElement("td");
+    td.textContent = text;
+    row.appendChild(td);
+  }
+
+  function showResult(data) {
+    errorBox.hidden = true;
+    document.getElementById("v-best").textContent =
+      "Best overall: " + NAMES[data.best_overall] +
+      "  |  Cheapest: " + NAMES[data.cheapest] +
+      "  |  Fastest: " + NAMES[data.fastest];
+
+    var pass = document.getElementById("v-pass");
+    if (data.pass_breakeven_trips < 0) {
+      pass.textContent = "A monthly pass makes no sense here: tickets are free or the pass price is 0.";
+    } else {
+      pass.textContent = "The monthly pass is cheaper than single tickets from " +
+        data.pass_breakeven_trips + " trips per month. " +
+        (data.pass_worth_it ? "With your trips it is worth it." : "With your trips it is not worth it.");
+    }
+
+    var body = document.getElementById("rows");
+    body.textContent = "";
+    data.modes.forEach(function (m) {
+      var tr = document.createElement("tr");
+      if (!m.feasible) tr.className = "off";
+      else if (m.name === data.best_overall) tr.className = "best";
+      cell(tr, NAMES[m.name]);
+      cell(tr, m.minutes_per_trip.toFixed(1));
+      cell(tr, m.hours_per_month.toFixed(1));
+      cell(tr, m.cost_per_month.toFixed(2) + " EUR");
+      cell(tr, m.score.toFixed(2));
+      body.appendChild(tr);
+    });
+    resultBox.hidden = false;
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var button = document.getElementById("go");
+    var params = new URLSearchParams(new FormData(form));
+    button.disabled = true;
+    fetch("/calculate?" + params.toString())
+      .then(function (response) {
+        return response.json().then(function (data) { return { ok: response.ok, data: data }; });
+      })
+      .then(function (r) {
+        if (r.ok) showResult(r.data); else showError(r.data.error || "unknown error");
+      })
+      .catch(function () { showError("the server did not answer."); })
+      .then(function () { button.disabled = false; });
+  });
+</script>
+</body>
+</html>

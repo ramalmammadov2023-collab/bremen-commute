@@ -1,0 +1,41 @@
+name: CI Monitoring
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Prometheus config and alerts with promtool
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
+            -v "$PWD/alerts.yml:/etc/prometheus/alerts.yml:ro" \
+            prom/prometheus:v2.54.1 check config /etc/prometheus/prometheus.yml
+      - name: Check the dashboard is valid JSON
+        run: python3 -m json.tool grafana/dashboards/commute.json > /dev/null
+
+  monitoring-test:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t commute:1.0 .
+      - name: Start the website (listening for Docker too)
+        run: |
+          HOST=0.0.0.0 nohup python3 server.py > server.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf http://localhost:8000/health && break; sleep 1; done
+      - name: Start Prometheus and Grafana
+        run: docker compose up -d
+      - name: Run monitoring tests
+        run: sh test-monitoring.sh
+      - name: Show logs if something failed
+        if: failure()
+        run: |
+          cat server.log
+          docker compose logs

@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  IMAGE_TAG: commute:1.0
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C with warnings as errors
+        run: gcc -Wall -Wextra -Werror -O2 -o /tmp/commute commute.c -lm
+      - name: Check Python syntax
+        run: python3 -m py_compile server.py
+      - name: Check YAML files parse
+        run: |
+          pip install --quiet --break-system-packages pyyaml
+          python3 -c "import yaml,sys; [list(yaml.safe_load_all(open(f))) for f in sys.argv[1:]]; print('yaml ok')" \
+            Job.yaml Job-bad.yaml CronJob.yaml
+
+  build-and-test:
+    name: build-and-test
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t "$IMAGE_TAG" .
+      - name: Run tests against the image
+        run: bash test.sh | tee test-results.txt
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: test-results.txt
+
+  kubernetes-test:
+    name: kubernetes-test
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t "$IMAGE_TAG" .
+      - name: Create a local Kubernetes cluster (kind)
+        uses: helm/kind-action@v1
+      - name: Load the image into the cluster
+        run: kind load docker-image "$IMAGE_TAG" --name chart-testing
+      - name: Good Job must succeed
+        run: |
+          kubectl apply -f Job.yaml
+          kubectl wait --for=condition=complete job/commute-job --timeout=90s
+          kubectl logs job/commute-job | tee job-output.txt
+          grep -q '"best_overall": "bike"' job-output.txt
+      - name: Bad Job must fail
+        run: |
+          kubectl apply -f Job-bad.yaml
+          kubectl wait --for=condition=failed job/commute-bad-job --timeout=90s
+          kubectl logs job/commute-bad-job | grep -q "plain numbers"
+      - name: CronJob can be created and triggered
+        run: |
+          kubectl apply -f CronJob.yaml
+          kubectl create job commute-manual --from=cronjob/commute-cron
+          kubectl wait --for=condition=complete job/commute-manual --timeout=90s
+          kubectl logs job/commute-manual | grep -q '"pass_worth_it"'
+
+  publish:
+    name: publish
+    needs: [build-and-test, kubernetes-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lowercase image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}

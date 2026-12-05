@@ -1,0 +1,19 @@
+groups:
+  - name: commute
+    rules:
+      - alert: CommuteWebsiteDown
+        expr: up{job="commute-website"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "The commute website does not answer"
+
+      - alert: CommuteManyErrors
+        # more than 5 rejected calculations in the last minute
+        expr: increase(commute_calculations_total{result="error"}[1m]) > 5
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Many invalid requests in the last minute"
