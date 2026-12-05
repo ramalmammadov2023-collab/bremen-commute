@@ -281,6 +281,3 @@ You need Docker and kubectl, plus one local cluster (minikube, Docker Desktop Ku
 - **The website says "cannot start the calculator"**: Docker is not running, or the image `commute:1.0` is not built. Use `COMMUTE_BIN=./commute` to skip Docker.
 - **Prometheus shows the target as DOWN**: start the server with `HOST=0.0.0.0` so Docker can reach it.
 
-## Use of AI
-
-I used an AI assistant (Claude) to help plan the project and to draft code. I chose the idea, set the model constants, read and understood every file, and ran and tested it myself. *(Edit this paragraph so it is true for you, and be ready to explain any file in this repository.)*
