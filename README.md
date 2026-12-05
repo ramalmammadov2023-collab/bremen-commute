@@ -1,7 +1,7 @@
 # Bremen Commute Comparer
 
 > Software Development & Operation, final project
-> Author: **YOUR NAME** (YOUR_GITHUB_USERNAME) · Constructor University
+> Author: Ramal Mammadov ramalmammadov2023-collab · Constructor University
 
 Walk, bike or tram? This project answers a question every student in Bremen asks. A C program compares the three options for your regular trip on **cost**, **time** and an **overall score that puts a price on your time**, and tells you whether a monthly pass is worth buying.
 
