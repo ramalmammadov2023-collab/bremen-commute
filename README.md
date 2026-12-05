@@ -22,13 +22,6 @@ The C program is packaged in Docker, run by Kubernetes (Job and CronJob), tested
 
 ## The idea
 
-Three ideas from class come back here in a new setting:
-
-| From class | In this project |
-| --- | --- |
-| Refund calculation | single tickets vs. monthly pass: the **break-even** number of trips |
-| Blackjack (choosing between options under rules) | choosing the best option with a **score** |
-| Exponential exercise (a function of user parameters) | a function of 7 parameters with strict validation and JSON output |
 
 The twist is the **value of your time** (EUR per hour). The cheapest option is often the slowest, so the program turns time into money and ranks the options by:
 
